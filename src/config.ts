@@ -27,14 +27,18 @@ export function getRefreshToken(): string {
 }
 
 export function getSenderName(): string {
-  return process.env.SENDER_NAME ?? "Hamza Wadera";
+  return required("SENDER_NAME");
 }
 
 export function getSenderContact(): string {
-  return process.env.SENDER_CONTACT ?? "penguinempiremarketing@gmail.com";
+  return required("SENDER_CONTACT");
 }
 
-/** Max number of INITIAL emails sent per run. */
+/**
+ * Max number of INITIAL emails sent per run. 15 keeps a plain Gmail account
+ * under the ~20/day level where it starts getting flagged. A Google Workspace
+ * account allows 500/day, but raise this gradually (e.g. 30, 60, 100).
+ */
 export const MAX_INITIAL_SENDS_PER_RUN = Number(
   process.env.MAX_INITIAL_SENDS_PER_RUN ?? 15,
 );
@@ -62,7 +66,7 @@ export const DRY_RUN = process.env.DRY_RUN === "true";
  */
 export const MOCK_MODE = process.env.MOCK_MODE === "true";
 export const MOCK_SENDER_EMAIL =
-  process.env.MOCK_SENDER_EMAIL ?? "penguinempiremarketing@example.com";
+  process.env.MOCK_SENDER_EMAIL ?? "grandhacks-mock@example.com";
 
 export const CONTACTS_CSV_PATH = process.env.CONTACTS_CSV_PATH ?? "data/contacts.csv";
 export const ATTACHMENTS_DIR = process.env.ATTACHMENTS_DIR ?? "Emailattachments";

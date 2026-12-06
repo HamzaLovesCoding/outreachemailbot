@@ -19,6 +19,7 @@ import {
   CONTACTS_CSV_PATH,
   DRY_RUN,
   FOLLOW_UP_AFTER_DAYS,
+  MOCK_MODE,
   MAX_INITIAL_SENDS_PER_RUN,
   SEND_DELAY_MAX_MS,
   SEND_DELAY_MIN_MS,
@@ -26,6 +27,8 @@ import {
   getSenderName,
 } from "./config.js";
 import { Contact, loadContacts, saveContacts } from "./contacts.js";
+import { areaRank, fitRank } from "./places.js";
+import { SHEET_ID, isBlocked, pushContacts, readDoNotEmail } from "./sheet.js";
 import {
   getGmail,
   getMyEmail,
@@ -157,11 +160,17 @@ async function sendInitialEmails(
   myEmail: string,
   senderName: string,
   senderContact: string,
+  blocked: Set<string>,
 ): Promise<void> {
-  const batch = contacts
-    .filter((c) => c.status === "not_sent")
-    .slice(0, MAX_INITIAL_SENDS_PER_RUN);
-  const remaining = contacts.filter((c) => c.status === "not_sent").length;
+  // San Francisco first, then the rest of the Bay Area; likeliest sponsors
+  // first within an area.
+  const eligible = contacts
+    .filter((c) => c.status === "not_sent" && !isBlocked(c.email, blocked))
+    .sort((a, b) => areaRank(a.area) - areaRank(b.area) || fitRank(a.sponsorFit) - fitRank(b.sponsorFit));
+  const blockedCount = contacts.filter((c) => c.status === "not_sent").length - eligible.length;
+  if (blockedCount) log(`Skipping ${blockedCount} not_sent contact(s) listed on the "Do not email" tab`);
+  const batch = eligible.slice(0, MAX_INITIAL_SENDS_PER_RUN);
+  const remaining = eligible.length;
   log(`Phase C: sending initial email to ${batch.length} of ${remaining} remaining not_sent contact(s) (cap ${MAX_INITIAL_SENDS_PER_RUN}/run)`);
 
   const attachments = loadAttachments(ATTACHMENTS_DIR);
@@ -177,7 +186,7 @@ async function sendInitialEmails(
           from: myEmail,
           to: contact.email,
           subject: INITIAL_SUBJECT,
-          text: initialBody(contact.name, senderName, senderContact),
+          text: initialBody(contact.name, senderName, senderContact, contact.ask),
           attachments,
         });
       }
@@ -193,6 +202,26 @@ async function sendInitialEmails(
   }
 }
 
+/**
+ * The team's "Do not email" list, or null when it can't be checked. Null
+ * means no new emails this run: without the list the bot could cold-email a
+ * business a teammate is already talking to.
+ */
+async function loadBlockList(): Promise<Set<string> | null> {
+  if (!SHEET_ID && !MOCK_MODE) {
+    log('WARNING: SHEET_ID is not set, so the "Do not email" tab can\'t be checked; skipping initial sends this run');
+    return null;
+  }
+  try {
+    const blocked = await readDoNotEmail();
+    if (SHEET_ID) log(`"Do not email" tab lists ${blocked.size} email(s)/domain(s)`);
+    return blocked;
+  } catch (err) {
+    log(`WARNING: could not read the "Do not email" tab: ${String(err)}; skipping initial sends this run`);
+    return null;
+  }
+}
+
 async function main(): Promise<void> {
   if (DRY_RUN) log("DRY RUN — nothing will be sent or written");
 
@@ -205,9 +234,23 @@ async function main(): Promise<void> {
   const senderContact = getSenderContact();
   log(`Authenticated as ${myEmail}`);
 
-  await checkForReplies(gmail, contacts, myEmail);
-  await sendFollowUps(gmail, contacts, myEmail, senderName);
-  await sendInitialEmails(gmail, contacts, myEmail, senderName, senderContact);
+  try {
+    await checkForReplies(gmail, contacts, myEmail);
+    await sendFollowUps(gmail, contacts, myEmail, senderName);
+
+    const blocked = await loadBlockList();
+    if (blocked) {
+      await sendInitialEmails(gmail, contacts, myEmail, senderName, senderContact, blocked);
+    }
+  } finally {
+    if (!DRY_RUN) {
+      try {
+        if (await pushContacts(contacts)) log("Google Sheet updated");
+      } catch (err) {
+        log(`WARNING: could not update the Google Sheet: ${String(err)} (the CSV is still saved)`);
+      }
+    }
+  }
 
   const counts: Record<string, number> = {};
   for (const c of contacts) counts[c.status] = (counts[c.status] ?? 0) + 1;

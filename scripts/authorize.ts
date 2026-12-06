@@ -16,6 +16,8 @@ const REDIRECT_URI = `http://127.0.0.1:${PORT}/callback`;
 const SCOPES = [
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/gmail.readonly",
+  // Only used when SHEET_ID is set (Google Sheet mirror of the contact list).
+  "https://www.googleapis.com/auth/spreadsheets",
 ];
 
 function openBrowser(url: string): void {

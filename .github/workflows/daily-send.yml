@@ -1,4 +1,4 @@
-name: Daily sponsorship outreach
+name: Daily GrandHacks sponsor outreach
 
 on:
   schedule:
@@ -16,6 +16,9 @@ permissions:
 
 jobs:
   send-and-check:
+    # Off switch. Nothing runs (and nothing is emailed) until the repo
+    # variable SENDING_ENABLED is set to "true".
+    if: vars.SENDING_ENABLED == 'true'
     runs-on: ubuntu-latest
     # Worst case: ~30 staggered sends x up to 5 min apart.
     timeout-minutes: 350
@@ -44,6 +47,10 @@ jobs:
           GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
           SENDER_NAME: ${{ secrets.SENDER_NAME }}
           SENDER_CONTACT: ${{ secrets.SENDER_CONTACT }}
+          # Repo variable (Settings > Variables); unset means the 15/run default.
+          MAX_INITIAL_SENDS_PER_RUN: ${{ vars.MAX_INITIAL_SENDS_PER_RUN || '15' }}
+          # Repo variable; unset means no Google Sheet sync.
+          SHEET_ID: ${{ vars.SHEET_ID }}
 
       # Last-resort copy of the send record. If the push below fails for any
       # reason, the runner is destroyed and the record of who was emailed goes

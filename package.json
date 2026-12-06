@@ -2,12 +2,17 @@
   "name": "outreach-email-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "Penguin Empire Robotics sponsorship outreach: daily Gmail sends, reply tracking, one follow-up",
+  "description": "GrandHacks sponsor outreach: find business emails, daily Gmail sends, reply tracking, one follow-up",
   "type": "module",
   "scripts": {
     "authorize": "tsx scripts/authorize.ts",
     "send": "tsx src/send-and-check.ts",
-    "typecheck": "tsc --noEmit"
+    "scrape": "tsx scripts/scrape.ts",
+    "import": "tsx scripts/import.ts",
+    "typecheck": "tsc --noEmit",
+    "organize": "tsx scripts/organize.ts",
+    "venues": "tsx scripts/venues.ts",
+    "sheet:check": "tsx scripts/sheet-check.ts"
   },
   "engines": {
     "node": ">=20"
